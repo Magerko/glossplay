@@ -1378,9 +1378,13 @@ impl App {
         if waiting || dub_waiting {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
-        if !self.snap.paused && !self.snap.idle {
+        let playing = !self.snap.paused && !self.snap.idle;
+        if playing {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+        // mpv draws into Glossplay's own surface, so its stop-screensaver never fires; without
+        // this the display would blank after the system's idle delay, mid-video.
+        gp_media::power::keep_awake(playing);
         if self
             .status
             .as_ref()

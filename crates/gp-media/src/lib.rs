@@ -1,4 +1,5 @@
 pub mod mpv;
+pub mod power;
 pub mod tools;
 
 use std::fmt;
