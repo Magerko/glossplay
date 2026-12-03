@@ -1531,6 +1531,7 @@ dependencies = [
  "gp-core",
  "libloading 0.9.1",
  "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]
