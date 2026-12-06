@@ -99,14 +99,26 @@ Optionally, turn on "Show Glossplay in Explorer's Open with and context menu" in
 
 ### Linux and macOS
 
-Build from source (below) and install mpv's library and FFmpeg:
+There is no ready-made package yet, so Glossplay is built from source. Install mpv's library and FFmpeg:
 
 ```sh
 # Debian / Ubuntu
 sudo apt install libmpv2 ffmpeg
+# Arch Linux
+sudo pacman -S mpv ffmpeg
 # macOS
 brew install mpv ffmpeg
 ```
+
+Then one command downloads the source, builds it (it needs git, [Rust](https://rustup.rs), a C compiler, pkg-config and the development files of zstd and SQLite; the script says what is missing) and installs `glossplay` into `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Magerko/glossplay/main/install.sh | sh
+```
+
+On Linux it also adds Glossplay to the application menu and to "Open with" for video and audio files, for the current user only; it does not make Glossplay your default player. The first build takes a few minutes. The script uses no `sudo`; read it first if you like. To remove everything again, run the same command with `sh -s -- --uninstall`; `--help` lists the other options.
+
+On **Nix and NixOS** the flake builds and wraps everything, mpv and FFmpeg included: `nix run github:Magerko/glossplay`, or `nix develop` for a shell where `cargo run` works.
 
 ## Setting up the extras
 

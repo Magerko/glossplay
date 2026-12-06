@@ -81,14 +81,26 @@
 
 ### Linux 和 macOS
 
-从源码构建（见下文），并安装 mpv 库和 FFmpeg：
+目前还没有现成的安装包，所以 Glossplay 需要从源码构建。先安装 mpv 库和 FFmpeg：
 
 ```sh
 # Debian / Ubuntu
 sudo apt install libmpv2 ffmpeg
+# Arch Linux
+sudo pacman -S mpv ffmpeg
 # macOS
 brew install mpv ffmpeg
 ```
+
+然后一条命令即可下载源码、构建（需要 git、[Rust](https://rustup.rs)、C 编译器、pkg-config，以及 zstd 和 SQLite 的开发文件；缺什么脚本会告诉你），并把 `glossplay` 安装到 `~/.local/bin`：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Magerko/glossplay/main/install.sh | sh
+```
+
+在 Linux 上，它还会仅为当前用户把 Glossplay 添加到应用程序菜单，以及视频和音频文件的“打开方式”；它不会把 Glossplay 设为默认播放器。第一次构建需要几分钟。脚本不使用 `sudo`，也可以先阅读一遍。想全部移除，用 `sh -s -- --uninstall` 再运行同样的命令；其他选项见 `--help`。
+
+在 **Nix 和 NixOS** 上，flake 会连同 mpv 和 FFmpeg 一起构建并打包好：`nix run github:Magerko/glossplay`，或用 `nix develop` 进入可以运行 `cargo run` 的 shell。
 
 ## 配置附加功能
 
