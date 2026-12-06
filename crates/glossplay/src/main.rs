@@ -257,6 +257,9 @@ fn main() {
     };
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Glossplay")
+        // The Wayland app id and the X11 window class. The desktop finds the menu entry of
+        // packaging/glossplay.desktop, and with it the icon, by this name.
+        .with_app_id("glossplay")
         .with_inner_size(size)
         .with_min_inner_size([640.0, 360.0])
         .with_drag_and_drop(true);
