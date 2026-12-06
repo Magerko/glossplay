@@ -561,7 +561,7 @@ fn choice(ui: &mut egui::Ui, salt: &str, engine: &mut String) {
     ui.horizontal(|ui| {
         ui.label(t(Tr::RowEngine));
         if !ENGINE_AVAILABLE {
-            ui.label(t(Tr::EngineOwn));
+            ui.label(t(Tr::TtsEngineOwn));
             return;
         }
         let current = tts_setup::resolve(engine);
