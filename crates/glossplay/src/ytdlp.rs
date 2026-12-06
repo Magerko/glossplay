@@ -206,7 +206,7 @@ fn ensure_inner(force: bool) -> Result<Outcome, String> {
     if have && !force && now().saturating_sub(checked_at) < CHECK_EVERY.as_secs() {
         return Ok(Outcome::Fresh { version: installed });
     }
-    let latest = match latest_version() {
+    let latest = match latest_tag(RELEASES) {
         Ok(v) => v,
         // Offline or rate-limited: an older yt-dlp is still better than none. I keep the old
         // check time so the next launch tries again.
@@ -268,8 +268,8 @@ fn install(partial: &Path, binary: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// The API is rate-limited per IP, but the plain `releases/latest` page redirects to the tag.
-fn latest_version() -> Result<String, String> {
-    let location = gp_ai::redirect_target(&format!("{RELEASES}/latest"))
+pub fn latest_tag(releases: &str) -> Result<String, String> {
+    let location = gp_ai::redirect_target(&format!("{releases}/latest"))
         .map_err(|e| e.to_string())?
         .ok_or("GitHub did not redirect to a release")?;
     parse_version(&location)

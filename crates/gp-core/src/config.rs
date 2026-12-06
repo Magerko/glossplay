@@ -76,6 +76,8 @@ pub struct General {
     pub ui_scale: f32,
     /// Windows only: "Open with" and context-menu entries in Explorer.
     pub shell_integration: bool,
+    /// Once a day, ask GitHub whether a newer release of Glossplay is out.
+    pub check_updates: bool,
     /// "dark", "light" or "system"; anything else means dark.
     pub theme: String,
     /// Where speech recognition and the voice engine are downloaded; empty means the data folder.
@@ -90,6 +92,7 @@ impl Default for General {
             ui_lang: "auto".into(),
             ui_scale: 1.0,
             shell_integration: false,
+            check_updates: true,
             theme: "dark".into(),
             components_dir: String::new(),
         }
@@ -340,6 +343,9 @@ mod tests {
         assert!(!c.general.shell_integration);
         let on = Config::from_toml("[general]\nshell_integration = true\n").unwrap();
         assert!(on.general.shell_integration);
+        assert!(c.general.check_updates);
+        let off = Config::from_toml("[general]\ncheck_updates = false\n").unwrap();
+        assert!(!off.general.check_updates);
         assert_eq!(c.translation.provider, "google");
         assert!(!c.tts.enabled, "the voice-over stays off until asked for");
         assert_eq!((c.tts.original_volume, c.tts.voice_volume), (35.0, 100.0));

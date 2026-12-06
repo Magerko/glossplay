@@ -305,6 +305,13 @@ messages! {
         "Показывать Glossplay в меню «Открыть с помощью» и в контекстном меню Проводника",
         "Показувати Glossplay в меню «Відкрити за допомогою» та в контекстному меню Провідника"
     ],
+    UpdateCheck => ["Check for new versions", "Проверять наличие новой версии", "Перевіряти наявність нової версії"],
+    InfoUpdateCheck => [
+        "Once a day Glossplay reads the number of the latest release from GitHub.",
+        "Раз в сутки Glossplay запрашивает у GitHub номер последней версии.",
+        "Раз на добу Glossplay запитує в GitHub номер останньої версії."
+    ],
+    UpdateAvailable => ["Glossplay {0} is available", "Доступна новая версия Glossplay: {0}", "Доступна нова версія Glossplay: {0}"],
     SaveButton => ["Save", "Сохранить", "Зберегти"],
     PathAutoHint => [
         "found automatically if empty",

@@ -31,6 +31,7 @@ mod theme;
 mod tts_setup;
 mod tts_ui;
 mod ui;
+mod update;
 mod video;
 mod ytdlp;
 
