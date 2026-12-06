@@ -46,7 +46,7 @@ Builds Glossplay from source and installs it for the current user (no sudo).
 TEXT
 }
 
-# The package manager's name for the system, from /etc/os-release or uname.
+# The kind of system, from /etc/os-release or uname: arch, debian, macos or other.
 system_kind() {
     if [ "$(uname -s)" = "Darwin" ]; then
         echo macos
@@ -64,7 +64,6 @@ system_kind() {
     esac
 }
 
-# What to install to build the program.
 build_hint() {
     case $(system_kind) in
         arch) echo "sudo pacman -S base-devel pkgconf zstd sqlite" ;;
@@ -74,7 +73,6 @@ build_hint() {
     esac
 }
 
-# What to install to run it.
 run_hint() {
     case $(system_kind) in
         arch) echo "sudo pacman -S mpv ffmpeg" ;;
