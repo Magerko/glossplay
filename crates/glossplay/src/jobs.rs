@@ -55,6 +55,7 @@ pub enum Msg {
         result: Result<String, String>,
     },
     YtDlp(Result<crate::ytdlp::Outcome, String>),
+    Update(Option<crate::update::Found>),
     Anki {
         vocab_id: i64,
         result: Result<i64, String>,

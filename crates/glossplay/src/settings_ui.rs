@@ -825,6 +825,18 @@ fn player(ui: &mut egui::Ui, form: &Form, draft: &mut Config) {
             None,
         );
     }
+    form.check(
+        ui,
+        &mut draft.general.check_updates,
+        t(Tr::UpdateCheck),
+        Some(t(Tr::InfoUpdateCheck)),
+    );
+    if let Some(version) = crate::update::available() {
+        ui.hyperlink_to(
+            tf(Tr::UpdateAvailable, &[&version]),
+            crate::update::RELEASES,
+        );
+    }
 }
 
 #[cfg(test)]

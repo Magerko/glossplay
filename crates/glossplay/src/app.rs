@@ -219,6 +219,9 @@ impl App {
         // Automated runs with a private data dir must not touch the user's registry.
         let isolated_selftest =
             launch.selftest.is_some() && std::env::var_os(paths::ENV_CONFIG_DIR).is_some();
+        if cfg.general.check_updates && !isolated_selftest {
+            jobs.spawn(|| Msg::Update(crate::update::check()));
+        }
         if cfg.general.shell_integration && shell::SUPPORTED && !isolated_selftest {
             std::thread::spawn(|| {
                 if let Err(e) = shell::refresh_if_stale() {
@@ -953,6 +956,11 @@ impl App {
                             Err(e) if e.contains("does not support") => Async::Idle,
                             Err(e) => Async::Failed(e),
                         };
+                    }
+                }
+                Msg::Update(found) => {
+                    if let Some(found) = found.filter(|f| f.announce) {
+                        self.toast(tf(Tr::UpdateAvailable, &[&found.version]));
                     }
                 }
                 Msg::YtDlp(result) => {
