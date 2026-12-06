@@ -2,6 +2,8 @@
 /.cargo/config.toml
 /.idea
 /dist
+# `nix build`
+/result
 .env
 config.toml
 *.db

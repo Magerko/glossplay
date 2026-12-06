@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=Glossplay
+GenericName=Video player for language learners
+GenericName[ru]=Видеоплеер для изучения языков
+GenericName[uk]=Відеоплеєр для вивчення мов
+GenericName[zh_CN]=语言学习视频播放器
+Comment=Dual subtitles, live transcription, word lookup and Anki
+Comment[ru]=Двойные субтитры, расшифровка речи, перевод слов и Anki
+Comment[uk]=Подвійні субтитри, розпізнавання мовлення, переклад слів і Anki
+Comment[zh_CN]=双语字幕、语音转写、查词和 Anki
+# The packages and scripts/install-desktop.sh put the program's full path here. %f: the
+# player opens one file.
+Exec=glossplay %f
+Icon=glossplay
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=subtitles;language;learning;translation;anki;dictionary;
+# The same containers and audio formats as the Windows "Open with" entry (shell.rs).
+MimeType=video/x-matroska;video/mp4;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/mp2t;video/mpeg;video/ogg;video/3gpp;audio/mpeg;audio/flac;audio/mp4;audio/aac;audio/ogg;audio/opus;audio/x-wav;audio/x-ms-wma;
+# The window's app id (main.rs): the desktop finds this entry's name and icon by it.
+StartupWMClass=glossplay

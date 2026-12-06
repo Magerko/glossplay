@@ -101,14 +101,26 @@
 
 ### Linux і macOS
 
-Зберіть із вихідного коду (див. нижче) і встановіть бібліотеку mpv та FFmpeg:
+Готових пакетів поки немає, тому Glossplay збирається з вихідного коду. Встановіть бібліотеку mpv та FFmpeg:
 
 ```sh
 # Debian / Ubuntu
 sudo apt install libmpv2 ffmpeg
+# Arch Linux
+sudo pacman -S mpv ffmpeg
 # macOS
 brew install mpv ffmpeg
 ```
+
+Далі одна команда завантажить код, збере програму (потрібні git, [Rust](https://rustup.rs), компілятор C, pkg-config і файли для розробки zstd та SQLite; чого бракує, скрипт скаже) і покладе `glossplay` у `~/.local/bin`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Magerko/glossplay/main/install.sh | sh
+```
+
+У Linux вона також додасть Glossplay до меню застосунків і до «Відкрити за допомогою» для відео й аудіо, лише для поточного користувача; програмою за замовчуванням Glossplay вона не робить. Перша збірка триває кілька хвилин. Скрипт не використовує `sudo`; можете спершу прочитати його. Щоб усе прибрати, запустіть ту саму команду з `sh -s -- --uninstall`; решту параметрів показує `--help`.
+
+У **Nix і NixOS** флейк збирає й обгортає все сам, разом із mpv та FFmpeg: `nix run github:Magerko/glossplay`, або `nix develop`: оболонка, у якій працює `cargo run`.
 
 ## Налаштування додаткових можливостей
 
