@@ -1408,6 +1408,7 @@ version = "0.1.0"
 dependencies = [
  "directories",
  "eframe",
+ "egui",
  "gp-ai",
  "gp-core",
  "gp-media",

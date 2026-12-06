@@ -20,6 +20,12 @@ png = "0.18"
 # Only deflate: the whisper.cpp release archives use nothing else.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
+# Since 0.37 egui's bundled symbol fonts (⏮ ⏭ ⚙ ☰ ⛶ 🔊 …) are opt-in. Windows gets these from
+# Segoe UI Symbol (see theme::system_fonts); elsewhere nothing else supplies them, and the
+# control bar showed empty boxes.
+[target.'cfg(not(windows))'.dependencies]
+egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
