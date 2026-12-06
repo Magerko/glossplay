@@ -180,6 +180,20 @@ fn icon_button(ui: &mut egui::Ui, icon: &str, hint: &str) -> bool {
     r.on_hover_text(hint).clicked()
 }
 
+/// A close button whose cross is drawn from two lines. The ✕ glyph is not in the fonts egui
+/// bundles, so wherever no system font is loaded for it, as text it showed as an empty box.
+fn close_button(ui: &mut egui::Ui, hint: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+    let stroke = Stroke::new(1.6, ui.style().interact(&resp).fg_stroke.color);
+    let (c, d) = (rect.center(), 5.0);
+    ui.painter()
+        .line_segment([c + vec2(-d, -d), c + vec2(d, d)], stroke);
+    ui.painter()
+        .line_segment([c + vec2(-d, d), c + vec2(d, -d)], stroke);
+    crate::record::place("✕", rect);
+    resp.on_hover_text(hint).clicked()
+}
+
 /// The "How to use" button of the control bar, the same size as the icons beside it.
 fn help_button(ui: &mut egui::Ui) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
@@ -1477,7 +1491,7 @@ impl App {
             let r = ui.selectable_value(&mut self.sidebar_tab, SidebarTab::Words, words);
             crate::record::place("words_tab", r.rect);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icon_button(ui, "✕", t(Tr::CloseHint)) {
+                if close_button(ui, t(Tr::CloseHint)) {
                     self.sidebar_open = false;
                 }
             });
@@ -1721,7 +1735,7 @@ impl App {
                                     .family(theme::subs_family(lang.as_deref(), &p.word)),
                             );
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if icon_button(ui, "✕", t(Tr::CloseEscHint)) {
+                                if close_button(ui, t(Tr::CloseEscHint)) {
                                     close = true;
                                 }
                             });
