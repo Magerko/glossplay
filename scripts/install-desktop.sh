@@ -50,6 +50,7 @@ exe=$(cd "$(dirname "$exe")" && pwd)/$(basename "$exe")
 
 # An Exec line needs a path with spaces or other special characters in double quotes, and
 # cannot hold a few characters at all.
+# shellcheck disable=SC1003  # `'\'` is a backslash in a case pattern.
 case $exe in
     *'"'* | *'`'* | *'$'* | *'\'* | *'|'* | *'&'*)
         echo "$exe has a character that cannot go into a menu entry" >&2
