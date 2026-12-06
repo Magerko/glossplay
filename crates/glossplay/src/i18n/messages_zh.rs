@@ -382,6 +382,7 @@ pub fn text(key: Tr) -> &'static str {
             "说话人的声音只在这台电脑上从视频中的几秒钟复制，仅供你自己观看，不会发送到任何地方。"
         }
         Tr::DubVoiceSample => "配音：正在听取说话人的声音…",
+        Tr::TtsEngineOwn => "你自己的语音服务器",
         Tr::TtsAdvanced => "高级：我自己的语音服务器",
         Tr::RowServer => "服务器地址",
         Tr::HintServer => "留空 = 已安装的引擎；http://host:port/v1",

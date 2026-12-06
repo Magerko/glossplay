@@ -189,7 +189,7 @@ pub struct TtsInstall {
 
 impl TtsInstall {
     pub fn status(&self) -> String {
-        let build = self.engine.map_or(t(Tr::EngineOwn), Engine::build_name);
+        let build = self.engine.map_or(t(Tr::TtsEngineOwn), Engine::build_name);
         text::tts_installed_status(build, self.size)
     }
 }
