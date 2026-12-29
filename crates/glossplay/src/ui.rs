@@ -101,6 +101,13 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if self.startup_media.is_some() {
+            if ctx.cumulative_frame_nr() == 0 {
+                ctx.request_repaint();
+            } else if let Some(media) = self.startup_media.take() {
+                self.open(&media);
+            }
+        }
         if std::mem::take(&mut self.restyle) {
             theme::apply_colors(&ctx, &self.cfg.general.theme);
         }
@@ -457,7 +464,7 @@ impl App {
         if self.session.is_none() {
             return self.empty_state(ui, rect);
         }
-        let sense = if self.modal_open() {
+        let sense = if self.modal_open() || self.drawing.enabled {
             Sense::hover()
         } else {
             Sense::click()
@@ -500,6 +507,19 @@ impl App {
             };
         let top = rect.top() + if visible { 52.0 } else { 20.0 * scale };
         self.subtitles(ui, rect, (top, bottom), scale);
+        if !shooting && self.drawing.visible() {
+            let mut canvas = rect;
+            if visible {
+                canvas.min.y += 44.0;
+                canvas.max.y -= CONTROLS_HEIGHT;
+            }
+            let aspect = self.player.mpv.get_f64("video-params/aspect");
+            let live = !self.modal_open() && !menu_was_open && self.popup.is_none();
+            if self.drawing.show(ui, rect, canvas, aspect, live) && !self.snap.paused {
+                self.player.set_paused(true);
+                ui.ctx().request_repaint();
+            }
+        }
         if visible {
             self.header(ui, rect);
             self.controls(ui, rect);
@@ -742,7 +762,7 @@ impl App {
         let (rect, look, scale) = (draw.rect, &draw.look, draw.scale);
         let (track_index, lang) = track;
         let open_token = self.popup.as_ref().map(|p| p.token);
-        let words_live = !self.modal_open();
+        let words_live = !self.modal_open() && !self.drawing.enabled;
         let mut clicked: Option<(String, usize, usize, egui::Pos2)> = None;
         let ordered: Vec<&crate::session::Line> = if draw.down {
             lines.iter().collect()
@@ -921,6 +941,11 @@ impl App {
                 if fit.sidebar && icon_button(ui, "☰", t(Tr::SidebarHint)) {
                     self.sidebar_open = !self.sidebar_open;
                 }
+                if crate::drawing::button(ui, self.drawing.enabled, t(Tr::DrawHint)) {
+                    self.close_popup();
+                    self.drawing.enabled = !self.drawing.enabled;
+                    ui.ctx().request_repaint();
+                }
                 self.subtitle_menu(ui, &fit);
                 if fit.autopause
                     && toggle_chip(
@@ -997,7 +1022,7 @@ impl App {
         let subtitles_w = chip_w(t(Tr::SubtitlesMenu));
         let search = self.search_available();
         let needed = |f: &ControlsFit| {
-            let mut right = vec![icon, subtitles_w];
+            let mut right = vec![icon, icon, subtitles_w];
             for (on, w) in [
                 (f.volume, VOLUME_WIDTH + 2.0),
                 (f.speed, speed_w),
