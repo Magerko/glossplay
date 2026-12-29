@@ -131,6 +131,8 @@ pub struct App {
     pub dub_wait_shown: bool,
     /// Where the video area was drawn in the last frame.
     pub stage_rect: egui::Rect,
+    pub drawing: crate::drawing::Drawing,
+    pub startup_media: Option<String>,
     /// The context menu is open there.
     pub menu_at: Option<egui::Pos2>,
     /// A right click asked for the context menu at this point.
@@ -281,6 +283,8 @@ impl App {
             dub_wait: Default::default(),
             dub_wait_shown: false,
             stage_rect: egui::Rect::NOTHING,
+            drawing: Default::default(),
+            startup_media: None,
             menu_at: None,
             menu_request: None,
             menu_rects: Vec::new(),
@@ -303,7 +307,12 @@ impl App {
             app.config_toast_until = Some(Instant::now() + Duration::from_secs(10));
         }
         if let Some(media) = launch.media {
-            app.open(&media);
+            if cfg!(windows) && !app.quiet && !std::env::args().any(|arg| arg == "--mcp") {
+                // Let Windows register the window icon before loading the first video.
+                app.startup_media = Some(media);
+            } else {
+                app.open(&media);
+            }
         }
         if !app.cfg.general.shell_integration {
             app.sync_shell_switch();
@@ -362,6 +371,7 @@ impl App {
             self.add_external_subtitle(media.to_owned(), None, true);
             return;
         }
+        self.drawing = Default::default();
         let stream = self.torrserver_stream(media);
         let needs_ytdlp = media.starts_with("http")
             && stream.is_none()
@@ -1354,6 +1364,7 @@ impl App {
         self.read_live_subs();
         self.prev_pos = self.snap.pos;
         self.snap = self.player.snapshot();
+        self.drawing.sync(self.snap.paused, self.snap.pos);
         if self.quiet && !self.snap.muted && !crate::record::on() {
             // Nothing in a self-test may be heard; a click on the mute button cannot undo it.
             self.player.mpv.set_flag("mute", true);

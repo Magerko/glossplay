@@ -30,6 +30,7 @@ messages! {
     PauseHint => ["Pause (Space)", "Пауза (Пробел)", "Пауза (Пробіл)"],
     PrevLineHint => ["Previous line (A)", "Предыдущая реплика (A)", "Попередня репліка (A)"],
     NextLineHint => ["Next line (D)", "Следующая реплика (D)", "Наступна репліка (D)"],
+    DrawHint => ["Pointer · Draw to pause, Space to resume and clear", "Указка · Начните рисовать для паузы, пробел — продолжить и стереть", "Указка · Почніть малювати для паузи, пробіл — продовжити й стерти"],
     RepeatLineHint => ["Repeat this line (S)", "Повторить реплику (S)", "Повторити репліку (S)"],
     FullscreenHint => ["Full screen (F)", "Во весь экран (F)", "На весь екран (F)"],
     SettingsHint => ["Settings", "Настройки", "Налаштування"],

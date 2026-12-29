@@ -10,6 +10,7 @@ pub fn text(key: Tr) -> &'static str {
         Tr::PauseHint => "暂停（空格）",
         Tr::PrevLineHint => "上一句（A）",
         Tr::NextLineHint => "下一句（D）",
+        Tr::DrawHint => "教鞭 · 开始绘制时暂停，按空格键继续并清除",
         Tr::RepeatLineHint => "重复这一句（S）",
         Tr::FullscreenHint => "全屏（F）",
         Tr::SettingsHint => "设置",

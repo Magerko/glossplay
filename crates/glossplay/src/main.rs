@@ -7,6 +7,7 @@ mod buffering;
 mod components;
 mod context_menu;
 mod control;
+mod drawing;
 mod dub;
 mod frame;
 mod help_ui;
@@ -270,6 +271,13 @@ fn main() {
     };
     let is_selftest = launch.selftest.is_some();
     let launch = Mutex::new(Some(launch));
+    // Keep the taskbar identity stable across portable builds and launch locations.
+    #[cfg(windows)]
+    unsafe {
+        windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(
+            windows_sys::core::w!("GlossPlay.Desktop.Player"),
+        );
+    }
     let result = eframe::run_native(
         "Glossplay",
         options,
