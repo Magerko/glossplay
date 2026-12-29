@@ -87,7 +87,10 @@ pub fn text(key: Tr) -> &'static str {
         Tr::ShowWord => "▶ 显示",
         Tr::JumpHint => "跳到这一时刻",
         Tr::InAnki => "✔ 已在 Anki 中",
-        Tr::SendToAnki => "发送到 Anki",
+        Tr::KnowWord => "认识",
+        Tr::FamiliarWord => "眼熟",
+        Tr::UnknownWord => "不认识",
+        Tr::GradeHint => "Anki：21 天后 / 明天 / 重置为新卡片",
         Tr::DeleteWord => "删除",
 
         // Word card.
@@ -95,6 +98,8 @@ pub fn text(key: Tr) -> &'static str {
         Tr::Explaining => "正在结合上下文解释…",
         Tr::WordSaved => "★ 已保存",
         Tr::SaveWord => "☆ 保存单词",
+        Tr::SavePhrase => "☆ 保存短语",
+        Tr::WholeSentence => "整句",
         Tr::CopyWord => "复制",
 
         // Settings window.

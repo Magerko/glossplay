@@ -189,7 +189,10 @@ messages! {
     ShowWord => ["▶ Show", "▶ Показать", "▶ Показати"],
     JumpHint => ["Jump to this moment", "Перейти к этому моменту", "Перейти до цього моменту"],
     InAnki => ["✔ In Anki", "✔ В Anki", "✔ В Anki"],
-    SendToAnki => ["Send to Anki", "Отправить в Anki", "Надіслати в Anki"],
+    KnowWord => ["I know it", "Я знаю", "Я знаю"],
+    FamiliarWord => ["Familiar", "Знакомое", "Знайоме"],
+    UnknownWord => ["Don't know", "Не знаю", "Не знаю"],
+    GradeHint => ["Anki: 21 days / tomorrow / reset to new", "Anki: через 21 день / завтра / сбросить в новые", "Anki: через 21 день / завтра / повернути до нових"],
     DeleteWord => ["Delete", "Удалить", "Видалити"],
 
     // Word card.
@@ -201,6 +204,8 @@ messages! {
     ],
     WordSaved => ["★ Saved", "★ Сохранено", "★ Збережено"],
     SaveWord => ["☆ Save word", "☆ Сохранить слово", "☆ Зберегти слово"],
+    SavePhrase => ["☆ Save phrase", "☆ Сохранить фразу", "☆ Зберегти фразу"],
+    WholeSentence => ["Full sentence", "Всё предложение", "Усе речення"],
     CopyWord => ["Copy", "Копировать", "Копіювати"],
 
     // Settings window.

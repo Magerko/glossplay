@@ -9,11 +9,79 @@ use eframe::egui::{
     self, Align, Align2, Color32, FontId, Id, Key, Layout, Rect, RichText, Sense, Stroke, pos2,
     vec2,
 };
+use gp_ai::anki::Level;
 use gp_core::{Ms, TokenKind};
 use std::sync::Arc;
 use std::time::Duration;
 
 const CONTROLS_HEIGHT: f32 = 78.0;
+
+#[test]
+fn selected_phrase_preserves_punctuation_and_joins_wrapped_lines() {
+    let text = "“Wait, please!\nCome back.”";
+    let tokens = gp_core::tokenize(text, Some("en"));
+    let words: Vec<_> = tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (t.kind == TokenKind::Word).then_some(i))
+        .collect();
+    assert_eq!(
+        selection_text(text, &tokens, words[0], words[3]),
+        "“Wait, please! Come back.”"
+    );
+    assert_eq!(
+        selection_text(text, &tokens, words[1], words[2]),
+        "please! Come"
+    );
+}
+
+fn selection_text(text: &str, tokens: &[gp_core::Token], first: usize, last: usize) -> String {
+    let start = if tokens[..first].iter().any(|t| t.kind == TokenKind::Word) {
+        tokens[first].range.start
+    } else {
+        0
+    };
+    let end = if tokens[last + 1..].iter().any(|t| t.kind == TokenKind::Word) {
+        tokens[last].range.end
+    } else {
+        text.len()
+    };
+    text[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn grade_buttons(ui: &mut egui::Ui, current: Option<Level>, busy: bool) -> Option<Level> {
+    let mut choice = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(if current.is_some() {
+            t(Tr::InAnki)
+        } else {
+            "Anki"
+        });
+        for (level, label) in [
+            (Level::Known, Tr::KnowWord),
+            (Level::Familiar, Tr::FamiliarWord),
+            (Level::New, Tr::UnknownWord),
+        ] {
+            let button = egui::Button::new(t(label)).selected(current == Some(level));
+            let r = ui
+                .add_enabled(!busy, button)
+                .on_hover_text(t(Tr::GradeHint));
+            if level == Level::New {
+                crate::record::place("send_to_anki", r.rect);
+            }
+            if r.clicked() {
+                choice = Some(level);
+            }
+        }
+        if busy {
+            ui.spinner();
+        }
+    });
+    choice
+}
 const HIDE_AFTER: Duration = Duration::from_millis(2500);
 const VOLUME_WIDTH: f32 = 80.0;
 /// Ids of the text fields the self-test types into.
@@ -740,6 +808,10 @@ impl App {
         y: &mut f32,
     ) -> Option<(String, usize, usize, egui::Pos2)> {
         let (rect, look, scale) = (draw.rect, &draw.look, draw.scale);
+        let selection = self
+            .popup
+            .as_ref()
+            .map(|p| (p.last_token, p.whole_sentence));
         let (track_index, lang) = track;
         let open_token = self.popup.as_ref().map(|p| p.token);
         let words_live = !self.modal_open();
@@ -751,6 +823,8 @@ impl App {
         };
         for line in ordered {
             let tokens = self.tokens_for(track_index, line.cue, &line.text, lang);
+            let mut boxes = Vec::new();
+            let mut drag = None;
             let font = FontId::new(size, theme::subs_family(lang, &line.text));
             // Lay the words out in rows by hand: every word needs its own hit box.
             let mut rows: Vec<Vec<(usize, Arc<egui::Galley>)>> = vec![Vec::new()];
@@ -814,16 +888,22 @@ impl App {
                         continue;
                     }
                     let word = &line.text[token.range.clone()];
+                    boxes.push((*i, word_rect));
                     crate::control::word_drawn(track_index, line.cue, *i, word_rect);
                     let resp = words_live.then(|| {
                         ui.interact(
                             word_rect,
                             Id::unique(("word", line.cue, *i)),
-                            Sense::click(),
+                            Sense::click_and_drag(),
                         )
                     });
                     let hovered = resp.as_ref().is_some_and(|r| r.hovered());
-                    let selected = open_token == Some((line.cue, *i));
+                    let selected =
+                        open_token
+                            .zip(selection)
+                            .is_some_and(|((cue, first), (last, whole))| {
+                                cue == line.cue && (whole || (first..=last).contains(i))
+                            });
                     if hovered || selected {
                         ui.painter().rect_filled(
                             word_rect.expand2(vec2(2.0, 0.0)),
@@ -835,17 +915,40 @@ impl App {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     substyle::paint(ui.painter(), at, galley.clone(), look.original, look, scale);
-                    if self.saved_words.contains(&word.to_lowercase()) {
+                    let key = word.to_lowercase();
+                    let level = self.levels.get(&key).copied();
+                    if level != Some(Level::Known) {
                         let under = word_rect.bottom() - row_height * 0.1;
-                        ui.painter().line_segment(
-                            [
-                                pos2(word_rect.left(), under),
-                                pos2(word_rect.right(), under),
-                            ],
-                            Stroke::new(2.0 * scale, look.saved),
-                        );
+                        let color = match level {
+                            None if self.saved_words.contains(&key) => look.saved,
+                            Some(Level::Familiar) => look.saved,
+                            _ => Color32::from_rgb(64, 164, 255),
+                        };
+                        let stroke = Stroke::new(2.0 * scale, color);
+                        let line = [
+                            pos2(word_rect.left(), under),
+                            pos2(word_rect.right(), under),
+                        ];
+                        if level == Some(Level::Familiar) {
+                            ui.painter().extend(egui::Shape::dashed_line(
+                                &line,
+                                stroke,
+                                5.0 * scale,
+                                3.0 * scale,
+                            ));
+                        } else {
+                            ui.painter().line_segment(line, stroke);
+                        }
                     }
                     if let Some(r) = resp {
+                        let primary = egui::PointerButton::Primary;
+                        if r.drag_started_by(primary) {
+                            ui.data_mut(|d| d.insert_temp(r.id, !self.snap.paused));
+                            self.player.set_paused(true);
+                        }
+                        if r.dragged_by(primary) || r.drag_stopped_by(primary) {
+                            drag = Some((*i, r.id, r.drag_stopped_by(primary)));
+                        }
                         if r.clicked() {
                             clicked = Some((word.to_owned(), line.cue, *i, word_rect.center_top()));
                         }
@@ -853,6 +956,37 @@ impl App {
                         if r.secondary_clicked() {
                             self.menu_request = r.interact_pointer_pos();
                         }
+                    }
+                }
+            }
+            if let Some((origin, id, released)) = drag
+                && let Some(pos) = ui.input(|input| input.pointer.interact_pos())
+                && let Some(&(end, _)) = boxes.iter().min_by(|(_, a), (_, b)| {
+                    a.distance_sq_to_pos(pos)
+                        .total_cmp(&b.distance_sq_to_pos(pos))
+                })
+            {
+                let first = origin.min(end);
+                let last = origin.max(end);
+                let mut anchor = block.center_top();
+                for &(idx, area) in &boxes {
+                    if (first..=last).contains(&idx) {
+                        ui.painter().rect_filled(area, 3.0, look.hover);
+                        if idx == first {
+                            anchor = area.center_top();
+                        }
+                    }
+                }
+                if released {
+                    let resume = ui.data_mut(|d| d.remove_temp::<bool>(id)).unwrap_or(false);
+                    let text = if first == last {
+                        line.text[tokens[first].range.clone()].to_owned()
+                    } else {
+                        selection_text(&line.text, &tokens, first, last)
+                    };
+                    self.open_text(text, line.cue, first..=last, anchor, false);
+                    if let Some(p) = &mut self.popup {
+                        p.resume_on_close |= resume;
                     }
                 }
             }
@@ -1646,20 +1780,6 @@ impl App {
                                 {
                                     jump = Some(w.cue_start_ms);
                                 }
-                                let label = if entry.anki_note_id.is_some() {
-                                    t(Tr::InAnki)
-                                } else {
-                                    t(Tr::SendToAnki)
-                                };
-                                if ui
-                                    .add_enabled(
-                                        entry.anki_note_id.is_none(),
-                                        egui::Button::new(label).small(),
-                                    )
-                                    .clicked()
-                                {
-                                    anki = Some(entry.id);
-                                }
                                 if ui
                                     .small_button(
                                         RichText::new(t(Tr::DeleteWord)).color(theme::danger()),
@@ -1672,14 +1792,21 @@ impl App {
                                     RichText::new(&w.media_title).color(theme::muted()).small(),
                                 );
                             });
+                            if let Some(level) = grade_buttons(
+                                ui,
+                                self.levels.get(&w.word.to_lowercase()).copied(),
+                                self.grading.contains(&entry.id),
+                            ) {
+                                anki = Some((entry.id, level));
+                            }
                         });
                 }
             });
         if let Some(ms) = jump {
             self.player.seek(ms);
         }
-        if let Some(id) = anki {
-            self.export_to_anki(id);
+        if let Some((id, level)) = anki {
+            self.grade_word(id, level);
         }
         if let Some(id) = delete {
             self.delete_word(id);
@@ -1690,17 +1817,16 @@ impl App {
         let Some(p) = self.popup.as_ref().filter(|_| self.window_shot.is_none()) else {
             return;
         };
-        let in_anki = p.saved_id.is_some_and(|id| {
-            self.vocab
-                .iter()
-                .any(|v| v.id == id && v.anki_note_id.is_some())
-        });
+        let current = self.levels.get(&p.word.to_lowercase()).copied();
+        let busy = p.saved_id.is_some_and(|id| self.grading.contains(&id));
         let lang = self
             .session
             .as_ref()
             .and_then(|s| s.primary_track())
             .and_then(|t| t.track.lang.clone());
-        let (mut save, mut anki, mut close) = (false, false, false);
+        let (mut save, mut anki, mut close) = (false, None, false);
+        let mut whole = false;
+        let waiting = p.phrase && matches!(p.translation, Async::Pending);
         // Above the subtitles and the controls, below every window.
         egui::Area::new(Id::unique("word-popup"))
             .order(egui::Order::Middle)
@@ -1753,13 +1879,15 @@ impl App {
                             }
                             Async::Idle => {}
                         }
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(&p.sentence)
-                                .color(theme::muted())
-                                .size(13.0)
-                                .family(theme::subs_family(lang.as_deref(), &p.sentence)),
-                        );
+                        if !p.sentence.is_empty() {
+                            ui.add_space(6.0);
+                            ui.label(
+                                RichText::new(&p.sentence)
+                                    .color(theme::muted())
+                                    .size(13.0)
+                                    .family(theme::subs_family(lang.as_deref(), &p.sentence)),
+                            );
+                        }
                         if !p.sentence_translation.is_empty() {
                             ui.label(
                                 RichText::new(&p.sentence_translation)
@@ -1769,38 +1897,43 @@ impl App {
                             );
                         }
                         ui.add_space(8.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let label = if p.saved_id.is_some() {
                                 t(Tr::WordSaved)
+                            } else if p.phrase {
+                                t(Tr::SavePhrase)
                             } else {
                                 t(Tr::SaveWord)
                             };
-                            let button = ui.button(label);
+                            let button = ui.add_enabled(!waiting, egui::Button::new(label));
                             crate::record::place("save_word", button.rect);
                             if button.clicked() {
                                 save = true;
                             }
-                            let label = if in_anki {
-                                t(Tr::InAnki)
-                            } else {
-                                t(Tr::SendToAnki)
-                            };
-                            let send = ui.add_enabled(!in_anki, egui::Button::new(label));
-                            crate::record::place("send_to_anki", send.rect);
-                            if send.clicked() {
-                                anki = true;
-                            }
                             if ui.button(t(Tr::CopyWord)).clicked() {
                                 ui.ctx().copy_text(p.word.clone());
                             }
+                            if !p.whole_sentence && ui.button(t(Tr::WholeSentence)).clicked() {
+                                whole = true;
+                            }
                         });
+                        anki = grade_buttons(ui, current, busy || waiting);
                     });
             });
-        if save || anki {
-            let id = self.save_popup_word();
-            if let (true, Some(id)) = (anki, id) {
-                self.export_to_anki(id);
+        if whole {
+            self.open_text(
+                String::new(),
+                p.token.0,
+                p.token.1..=p.last_token,
+                p.anchor,
+                true,
+            );
+        } else if let Some(level) = anki {
+            if let Some(id) = p.saved_id.or_else(|| self.save_popup_word()) {
+                self.grade_word(id, level);
             }
+        } else if save {
+            self.save_popup_word();
         }
         if close {
             self.close_popup();

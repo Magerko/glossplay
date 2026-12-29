@@ -7,6 +7,7 @@ use crate::session::{
 use crate::video::VideoSurface;
 use crate::{paths, selftest, shell, theme};
 use eframe::egui;
+use gp_ai::anki::{AnkiClient, Level};
 use gp_ai::translate::{Translator, build_translator};
 use gp_core::asr_plan;
 use gp_core::config::Config;
@@ -34,6 +35,9 @@ pub struct WordPopup {
     pub word: String,
     /// (cue, token index) of the clicked word, to highlight exactly that one.
     pub token: (usize, usize),
+    pub last_token: usize,
+    pub phrase: bool,
+    pub whole_sentence: bool,
     pub sentence: String,
     pub sentence_translation: String,
     pub cue: (Ms, Ms),
@@ -68,6 +72,11 @@ pub struct App {
     pub translator: Result<Arc<dyn Translator>, String>,
     pub ffmpeg: Option<PathBuf>,
     pub saved_words: HashSet<String>,
+    pub levels: HashMap<String, Level>,
+    pub grading: HashSet<i64>,
+    level_revision: u64,
+    level_refresh: Option<Instant>,
+    loading_levels: bool,
     pub vocab: Vec<VocabEntry>,
     pub tokens: HashMap<(usize, usize), Rc<Vec<Token>>>,
     pub popup: Option<WordPopup>,
@@ -232,6 +241,11 @@ impl App {
             ffmpeg: tools::locate("ffmpeg", &cfg.player.ffmpeg_path).ok(),
             trainer: Trainer::new(cfg.training.autopause),
             saved_words: vocab.iter().map(|v| v.word.word.to_lowercase()).collect(),
+            levels: HashMap::new(),
+            grading: HashSet::new(),
+            level_revision: 0,
+            level_refresh: None,
+            loading_levels: false,
             vocab,
             player,
             video: VideoSurface::new(render),
@@ -970,19 +984,43 @@ impl App {
                         self.open(&url);
                     }
                 }
-                Msg::Anki { vocab_id, result } => match result {
-                    Ok(note_id) => {
-                        let _ = self
-                            .jobs
-                            .store
-                            .lock()
-                            .unwrap()
-                            .set_anki_id(vocab_id, note_id);
-                        self.reload_vocab();
-                        self.toast(t(Tr::AddedToAnki));
+                Msg::Levels { revision, levels } => {
+                    self.loading_levels = false;
+                    if revision == self.level_revision
+                        && let Some(levels) = levels
+                    {
+                        self.levels = levels;
                     }
-                    Err(e) => self.toast(tf(Tr::AnkiError, &[&e])),
-                },
+                }
+                Msg::Anki {
+                    vocab_id,
+                    level,
+                    deck,
+                    url,
+                    result,
+                } => {
+                    self.grading.remove(&vocab_id);
+                    if deck != self.cfg.anki.deck || url != self.cfg.anki.url {
+                        continue;
+                    }
+                    match result {
+                        Ok(note_id) => {
+                            self.level_revision += 1;
+                            if let Some(v) = self.vocab.iter().find(|v| v.id == vocab_id) {
+                                self.levels.insert(v.word.word.to_lowercase(), level);
+                            }
+                            let _ = self
+                                .jobs
+                                .store
+                                .lock()
+                                .unwrap()
+                                .set_anki_id(vocab_id, note_id);
+                            self.reload_vocab();
+                            self.toast(t(Tr::AddedToAnki));
+                        }
+                        Err(e) => self.toast(tf(Tr::AnkiError, &[&e])),
+                    }
+                }
                 Msg::Component { id, event } if id == crate::tts_setup::ID => {
                     self.on_tts_event(event)
                 }
@@ -1062,11 +1100,38 @@ impl App {
     }
 
     pub fn open_word(&mut self, word: String, cue: usize, token: usize, anchor: egui::Pos2) {
+        self.open_text(word, cue, token..=token, anchor, false);
+    }
+
+    pub fn open_text(
+        &mut self,
+        mut word: String,
+        cue: usize,
+        tokens: std::ops::RangeInclusive<usize>,
+        anchor: egui::Pos2,
+        whole: bool,
+    ) {
         let Some(s) = &self.session else { return };
         let Some(t) = s.primary_track() else { return };
-        let c = &t.track.cues[cue];
+        let Some(c) = t.track.cues.get(cue) else {
+            return;
+        };
+        let phrase = whole || tokens.start() != tokens.end();
+        let mut timing = (c.start, c.end);
+        if whole {
+            let group = t.group_of(cue);
+            let Some(range) = t.groups.get(group) else {
+                return;
+            };
+            word = t.sentence_text(group);
+            timing = (
+                t.track.cues[range.start].start,
+                t.track.cues[range.end - 1].end,
+            );
+        }
         self.next_request += 1;
-        let was_playing = !self.snap.paused;
+        let was_playing =
+            !self.snap.paused || self.popup.as_ref().is_some_and(|p| p.resume_on_close);
         let (translation, explanation) = match &self.translator {
             Ok(tr) => {
                 let src = t
@@ -1079,11 +1144,14 @@ impl App {
                     self.next_request,
                     tr.clone(),
                     word.clone(),
-                    c.text.replace('\n', " "),
+                    (!phrase).then(|| c.text.replace('\n', " ")),
                     src,
                     self.cfg.general.native_lang.clone(),
                 );
-                (Async::Pending, Async::Pending)
+                (
+                    Async::Pending,
+                    if phrase { Async::Idle } else { Async::Pending },
+                )
             }
             Err(e) => (Async::Failed(e.clone()), Async::Idle),
         };
@@ -1094,10 +1162,21 @@ impl App {
             .map(|v| v.id);
         self.popup = Some(WordPopup {
             request: self.next_request,
-            sentence: c.text.replace('\n', " "),
-            sentence_translation: s.translation_of(cue).unwrap_or_default(),
-            cue: (c.start, c.end),
-            token: (cue, token),
+            sentence: if phrase {
+                String::new()
+            } else {
+                c.text.replace('\n', " ")
+            },
+            sentence_translation: if phrase {
+                String::new()
+            } else {
+                s.translation_of(cue).unwrap_or_default()
+            },
+            cue: timing,
+            token: (cue, *tokens.start()),
+            last_token: *tokens.end(),
+            phrase,
+            whole_sentence: whole,
             word,
             anchor,
             translation,
@@ -1172,9 +1251,16 @@ impl App {
     }
 
     pub fn export_to_anki(&mut self, vocab_id: i64) {
+        self.grade_word(vocab_id, Level::New);
+    }
+
+    pub fn grade_word(&mut self, vocab_id: i64, level: Level) {
         let Some(entry) = self.vocab.iter().find(|v| v.id == vocab_id).cloned() else {
             return;
         };
+        if !self.grading.insert(vocab_id) {
+            return;
+        }
         let dir = paths::media_dir();
         // A screenshot only makes sense while the saved moment is still on screen.
         let same_media = self
@@ -1218,6 +1304,7 @@ impl App {
         self.toast(t(Tr::SendingToAnki));
         self.jobs.export_anki(
             vocab_id,
+            level,
             self.cfg.anki.url.clone(),
             self.cfg.anki.deck.clone(),
             entry.word,
@@ -1234,6 +1321,11 @@ impl App {
         }
         let shell_changed = new.general.shell_integration != self.cfg.general.shell_integration;
         let (old_tts, old_lang) = (self.cfg.tts.clone(), self.cfg.general.native_lang.clone());
+        if self.cfg.anki.url != new.anki.url || self.cfg.anki.deck != new.anki.deck {
+            self.level_revision += 1;
+            self.level_refresh = None;
+            self.levels.clear();
+        }
         self.cfg = new;
         crate::components::set_root(&self.cfg.general.components_dir);
         let tts = &self.cfg.tts;
@@ -1339,6 +1431,23 @@ impl App {
 
     /// Per-frame bookkeeping that is not drawing.
     pub fn tick(&mut self, ctx: &egui::Context) {
+        if !self.quiet
+            && !self.loading_levels
+            && self.grading.is_empty()
+            && (self.session.is_some() || self.sidebar_open)
+            && self
+                .level_refresh
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(30))
+        {
+            self.loading_levels = true;
+            self.level_refresh = Some(Instant::now());
+            let revision = self.level_revision;
+            let cfg = self.cfg.anki.clone();
+            self.jobs.spawn(move || Msg::Levels {
+                revision,
+                levels: AnkiClient::new(&cfg.url).levels(&cfg.deck).ok(),
+            });
+        }
         self.video.render.report_swap();
         while let Some(event) = self.player.mpv.poll_event() {
             match event {

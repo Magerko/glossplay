@@ -5,7 +5,7 @@ use crate::i18n::{Tr, t, tf};
 use crate::session::SentenceKey;
 use eframe::egui;
 use gp_ai::AiError;
-use gp_ai::anki::{AnkiClient, AnkiNote};
+use gp_ai::anki::{AnkiClient, AnkiNote, Level};
 use gp_ai::asr::{AsrEngine, AsrOutput, WhisperServer};
 use gp_ai::translate::{TranslateRequest, Translator, translate_resilient};
 use gp_core::asr_plan;
@@ -55,8 +55,15 @@ pub enum Msg {
         result: Result<String, String>,
     },
     YtDlp(Result<crate::ytdlp::Outcome, String>),
+    Levels {
+        revision: u64,
+        levels: Option<std::collections::HashMap<String, Level>>,
+    },
     Anki {
         vocab_id: i64,
+        level: Level,
+        deck: String,
+        url: String,
         result: Result<i64, String>,
     },
     Component {
@@ -359,7 +366,7 @@ impl Jobs {
         request: u64,
         translator: Arc<dyn Translator>,
         word: String,
-        sentence: String,
+        sentence: Option<String>,
         src: Option<String>,
         dst: String,
     ) {
@@ -371,6 +378,7 @@ impl Jobs {
                 .map_err(|e| e.to_string());
             Msg::WordTranslated { request, result }
         });
+        let Some(sentence) = sentence else { return };
         self.spawn(move || {
             let result = translator
                 .explain(&word, &sentence, &dst)
@@ -383,6 +391,7 @@ impl Jobs {
     pub fn export_anki(
         &self,
         vocab_id: i64,
+        level: Level,
         url: String,
         deck: String,
         word: gp_store::NewWord,
@@ -414,24 +423,33 @@ impl Jobs {
             let result = anki
                 .ensure_setup(&deck)
                 .and_then(|_| {
-                    anki.add_note(&AnkiNote {
-                        deck: &deck,
-                        word: &word.word,
-                        translation: &word.translation,
-                        sentence: &word.sentence,
-                        sentence_translation: &word.sentence_translation,
-                        note: &word.note,
-                        source: &source,
-                        image: image.as_deref().filter(|p| p.is_file()),
-                        audio: audio.as_deref(),
-                    })
+                    anki.grade(
+                        &AnkiNote {
+                            deck: &deck,
+                            word: &word.word,
+                            translation: &word.translation,
+                            sentence: &word.sentence,
+                            sentence_translation: &word.sentence_translation,
+                            note: &word.note,
+                            source: &source,
+                            image: image.as_deref().filter(|p| p.is_file()),
+                            audio: audio.as_deref(),
+                        },
+                        level,
+                    )
                 })
                 .map_err(|e| match e {
                     AiError::Network(_) => t(Tr::AnkiNotRunning).to_owned(),
                     AiError::Duplicate => t(Tr::AlreadyInDeck).to_owned(),
                     other => other.to_string(),
                 });
-            Msg::Anki { vocab_id, result }
+            Msg::Anki {
+                vocab_id,
+                level,
+                deck,
+                url,
+                result,
+            }
         });
     }
 
