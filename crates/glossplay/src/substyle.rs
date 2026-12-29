@@ -75,6 +75,7 @@ impl SubStyle {
     pub fn look(self) -> Look {
         let black = |a| Color32::from_black_alpha(a);
         let teal = Color32::from_rgb(94, 201, 168);
+        let green = Color32::from_rgb(76, 222, 113);
         match self {
             SubStyle::Plate => Look {
                 original: Color32::from_rgb(255, 255, 255),
@@ -85,7 +86,7 @@ impl SubStyle {
                 bold: false,
                 size: 1.0,
                 hover: teal.gamma_multiply(0.45),
-                saved: teal,
+                saved: green,
             },
             SubStyle::Outline => Look {
                 original: Color32::from_rgb(255, 255, 255),
@@ -96,7 +97,7 @@ impl SubStyle {
                 bold: false,
                 size: 1.0,
                 hover: teal.gamma_multiply(0.5),
-                saved: teal,
+                saved: green,
             },
             SubStyle::Bold => Look {
                 original: Color32::from_rgb(255, 255, 255),
@@ -107,7 +108,7 @@ impl SubStyle {
                 bold: true,
                 size: 1.3,
                 hover: teal.gamma_multiply(0.5),
-                saved: teal,
+                saved: green,
             },
             SubStyle::Yellow => Look {
                 original: Color32::from_rgb(255, 226, 0),
@@ -118,7 +119,7 @@ impl SubStyle {
                 bold: false,
                 size: 1.0,
                 hover: Color32::from_rgb(94, 201, 168).gamma_multiply(0.55),
-                saved: teal,
+                saved: green,
             },
             SubStyle::Light => Look {
                 original: Color32::from_rgb(20, 22, 28),
@@ -129,7 +130,7 @@ impl SubStyle {
                 bold: false,
                 size: 1.0,
                 hover: Color32::from_rgb(0, 150, 120).gamma_multiply(0.35),
-                saved: Color32::from_rgb(0, 130, 104),
+                saved: Color32::from_rgb(0, 135, 49),
             },
         }
     }

@@ -1,6 +1,29 @@
 use crate::{AiError, http};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    New,
+    Familiar,
+    Known,
+}
+
+#[derive(Debug)]
+struct Card {
+    id: i64,
+    note: i64,
+    word: String,
+    level: Level,
+}
+
+fn query_text(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('*', "\\*")
+        .replace('_', "\\_")
+}
 
 pub const NOTE_TYPE: &str = "Glossplay";
 const FIELDS: [&str; 8] = [
@@ -48,6 +71,98 @@ impl AnkiClient {
             Some(e) => Err(AiError::BadResponse(format!("AnkiConnect: {e}"))),
             None => Ok(v["result"].clone()),
         }
+    }
+
+    fn cards(&self, deck: &str, filter: &str) -> Result<Vec<Card>, AiError> {
+        let query = format!(r#""deck:{}" note:Glossplay {}"#, query_text(deck), filter);
+        let ids = self.call("findCards", json!({ "query": query }))?;
+        let ids = ids
+            .as_array()
+            .ok_or_else(|| AiError::BadResponse("findCards".into()))?;
+        let mut cards = Vec::new();
+        for batch in ids.chunks(250) {
+            let rows = self.call(
+                "cardsInfo",
+                json!({"cards": batch,
+                "fields": ["cardId","note","type","interval","fields","deckName","modelName"]}),
+            )?;
+            let invalid = || AiError::BadResponse("cardsInfo".into());
+            for row in rows.as_array().ok_or_else(invalid)? {
+                if row["modelName"] != NOTE_TYPE || row["deckName"] != deck {
+                    continue;
+                }
+                let word = row["fields"]["Word"]["value"]
+                    .as_str()
+                    .ok_or_else(invalid)?
+                    .replace("&#39;", "'")
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&")
+                    .trim()
+                    .to_lowercase();
+                let level = match row["type"].as_i64().ok_or_else(invalid)? {
+                    0 => Level::New,
+                    2 if row["interval"].as_i64().ok_or_else(invalid)? >= 21 => Level::Known,
+                    _ => Level::Familiar,
+                };
+                cards.push(Card {
+                    id: row["cardId"].as_i64().ok_or_else(invalid)?,
+                    note: row["note"].as_i64().ok_or_else(invalid)?,
+                    word,
+                    level,
+                });
+            }
+        }
+        Ok(cards)
+    }
+
+    pub fn levels(&self, deck: &str) -> Result<HashMap<String, Level>, AiError> {
+        Ok(self
+            .cards(deck, "")?
+            .into_iter()
+            .map(|c| (c.word, c.level))
+            .collect())
+    }
+
+    pub fn grade(&self, note: &AnkiNote, level: Level) -> Result<i64, AiError> {
+        let key = note.word.trim().to_lowercase();
+        let query = format!(r#""Word:{}""#, query_text(&html_field(note.word.trim())));
+        let mut matches = self
+            .cards(note.deck, &query)?
+            .into_iter()
+            .filter(|c| c.word == key);
+        let card = if let Some(card) = matches.next() {
+            if matches.next().is_some() {
+                return Err(AiError::Duplicate);
+            }
+            card
+        } else {
+            let id = self.add_note(note)?;
+            if level == Level::New {
+                return Ok(id);
+            }
+            let mut cards = self.cards(note.deck, &format!("nid:{id}"))?;
+            if cards.len() != 1 || cards[0].note != id {
+                return Err(AiError::BadResponse("Expected one Glossplay card".into()));
+            }
+            cards.remove(0)
+        };
+        if card.level != level {
+            match level {
+                Level::New => {
+                    self.call("forgetCards", json!({"cards":[card.id]}))?;
+                }
+                Level::Familiar | Level::Known => {
+                    let days = if level == Level::Known { "21!" } else { "1!" };
+                    let ok = self.call("setDueDate", json!({"cards":[card.id],"days":days}))?;
+                    if ok == false {
+                        return Err(AiError::BadResponse("setDueDate".into()));
+                    }
+                }
+            }
+        }
+        Ok(card.note)
     }
 
     pub fn version(&self) -> Result<u32, AiError> {
@@ -157,6 +272,64 @@ mod tests {
             image,
             audio,
         }
+    }
+
+    #[test]
+    fn existing_word_uses_the_card_id_and_preserves_unchanged_schedules() {
+        for (kind, interval, target, action, days) in [
+            (0, 0, Level::Known, "setDueDate", "21!"),
+            (2, 21, Level::Familiar, "setDueDate", "1!"),
+            (2, 20, Level::New, "forgetCards", ""),
+            (2, 21, Level::Known, "", ""),
+            (1, 0, Level::Familiar, "", ""),
+            (3, 30, Level::Familiar, "", ""),
+        ] {
+            let row = json!({"cardId": 99, "note": 17, "type": kind, "interval": interval,
+                "deckName":"Glossplay", "modelName":"Glossplay", "fields":{"Word":{"value":"Queer"}}});
+            let mut replies = vec![
+                (200, json!({"result":[99],"error":null}).to_string()),
+                (200, json!({"result":[row],"error":null}).to_string()),
+            ];
+            if !action.is_empty() {
+                replies.push((200, json!({"result":true,"error":null}).to_string()));
+            }
+            let srv = TestServer::start(replies);
+            assert_eq!(
+                AnkiClient::new(&srv.url)
+                    .grade(&note(None, None), target)
+                    .unwrap(),
+                17
+            );
+            let got = srv.received.lock().unwrap();
+            if action.is_empty() {
+                assert_eq!(got.len(), 2);
+            } else {
+                let request: Value = serde_json::from_str(&got[2].body).unwrap();
+                assert_eq!(request["action"], action);
+                assert_eq!(request["params"]["cards"], json!([99]));
+                if !days.is_empty() {
+                    assert_eq!(request["params"]["days"], days);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn new_word_stays_new_without_a_reset() {
+        let srv = TestServer::start(vec![
+            (200, json!({"result":[],"error":null}).to_string()),
+            (200, json!({"result":42,"error":null}).to_string()),
+        ]);
+        assert_eq!(
+            AnkiClient::new(&srv.url)
+                .grade(&note(None, None), Level::New)
+                .unwrap(),
+            42
+        );
+        let got = srv.received.lock().unwrap();
+        assert_eq!(got.len(), 2);
+        let request: Value = serde_json::from_str(&got[1].body).unwrap();
+        assert_eq!(request["action"], "addNote");
     }
 
     #[test]
